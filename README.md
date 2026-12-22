@@ -83,10 +83,16 @@ from 15–20 Mbps sources (55–70% savings), visually fine.
 
 ## `plex_reencode.sh` details
 
-- Default CRF 20; override with `CRF=22 ./plex_reencode.sh <list>`.
+- Default CRF 20; override with `CRF=22 ./plex_reencode.sh <list>`. One CRF per run: to mix settings, run the
+  script once per list.
+- The list file is one source path per line (default `plex_reencode_list.txt` beside the script). A path that no
+  longer exists is skipped with a `WARN` and the run continues.
+- There is no dry-run flag. To preview a batch, `ffprobe` the files on the list.
 - Auto-discards an encode if it ends up larger than its source.
-- Stages to a local SSD (`/media/<user>/<external-drive>/Videos/plex_encode`)
-  before moving to NFS — this is the scratch space for all encodes.
+- Stages to `STAGING_BASE` before moving to NFS — this is the scratch space for all encodes. The built-in default
+  (`/media/$USER/scratch/Videos/plex_encode`) must exist on your machine; otherwise set it, e.g.
+  `STAGING_BASE=/media/<user>/<external-drive>/Videos/plex_encode`. The finished file is *moved* to NFS, so the
+  staging folder is empty again afterwards.
 - Source `.mkv` → output `.x264.mkv` (original kept, needs the manual
   `plex_swap.sh` cleanup step); source `.m2ts`/`.mp4` → output `.mkv` directly.
 - `FFMPEG_BIN=/usr/bin/ffmpeg` (libx264), `FFPROBE_BIN=/usr/local/bin/ffprobe`.
@@ -98,6 +104,23 @@ tail -f logs/plex_reencode_<timestamp>.log
 This shows item number, filename, SKIP reasons, stream selection, and scaling
 decisions. The `_<N>_ffmpeg.log` file has raw ffmpeg stderr for frame-level
 progress if needed.
+
+## Running a batch
+
+1. Find candidates: `MOVIES_DIR=... TVSHOWS_DIR=... ./plex_probe_large.sh` (the survey scripts default to a
+   `/primary` share that may not exist; point them at your real share directories).
+2. Write the chosen source paths to a list file, one per share-and-CRF group.
+3. Run `STAGING_BASE=... CRF=<n> ./plex_reencode.sh <list>` (in a terminal multiplexer; a batch of 20 episodes
+   takes most of a night). Encodes run one at a time; start them when the machine is otherwise idle, since
+   x264 `slow` uses every core.
+4. Verify before swapping: for each pair check the `.x264.mkv` exists, is smaller than the source, matches its
+   duration (within about 1 s) and is `h264` / `yuv420p`. Then spot-check a few in Plex, mainly dark scenes and
+   the heaviest cuts.
+5. Put the verified source paths in a list and run `./plex_swap.sh <list>` (dry run), then
+   `./plex_swap.sh --confirm <list>`. It asks you to type `SWAP`, so it needs an interactive terminal.
+
+Observed with `slow`: a 12–14 Mbps modern H.264 source at CRF 20 lands around 4–6 Mbps (about 30% smaller); a
+grainy 1980s film at CRF 22 lands around 9–12 Mbps, still about 60% smaller than a 25–30 Mbps source.
 
 ## NFS library
 
